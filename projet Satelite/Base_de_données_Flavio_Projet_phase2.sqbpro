@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="C:/Users/flavi/OneDrive/Desktop/Bachelor 2/Base de donées/PROJET/Base_de_données_Flavio_Projet_phase2.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="4614"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="EMBARQUEMENT" custom_title="0" dock_id="1" table="4,12:mainEMBARQUEMENT"/><dock_state state="000000ff00000000fd00000001000000020000039a000004edfc0100000001fb000000160064006f0063006b00420072006f007700730065003101000000000000039a0000012500ffffff000002b70000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="EMBARQUEMENT" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="72"/><column index="2" value="95"/><column index="3" value="101"/><column index="4" value="85"/><column index="5" value="125"/><column index="6" value="92"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="TD03-B2_SOARES_CLISSON_LUERS_CubeSat_Phase2.sql*" filename="C:/Users/flavi/OneDrive/Desktop/Bachelor 2/Base de donées/PROJET/TD03-B2_SOARES_CLISSON_LUERS_CubeSat_Phase2.sql">-- Référence au fichier &quot;C:/Users/flavi/OneDrive/Desktop/Bachelor 2/Base de donées/PROJET/TD03-B2_SOARES_CLISSON_LUERS_CubeSat_Phase2.sql&quot; (non supporté par cette version) --</sql><sql name="TD03_B2_SOARES_CLISSON_LUERS_CubeSat_Phase3.sql*">/* ===================================================== */
+/* PARTIE 1 - REQUETES DE BASE (SELECT &amp; JOIN)           */
+/* ===================================================== */
+
+-- R01 : Catalogue des satellites
+-- Affiche chaque satellite avec son id, son nom, son statut
+-- et le type de son orbite, trie par statut puis par nom.
+
+SELECT
+    s.id_satellite,      -- l'identifiant du satellite (table SATELLITE)
+    s.nom_satellite,     -- son nom
+    s.statut,            -- son statut (Operationnel, En veille...)
+    o.type_orbite        -- le type d'orbite (table ORBITE)
+FROM SATELLITE s         -- &quot;s&quot; est un raccourci pour ne pas retaper SATELLITE
+JOIN ORBITE o            -- on relie la table ORBITE (raccourci &quot;o&quot;)
+  ON s.id_orbite = o.id_orbite   -- ... grace a la cle etrangere id_orbite
+ORDER BY s.statut, s.nom_satellite;  -- tri 1 : statut, puis tri 2 : nom
+
+
+-- =====================================================================
+
+-- R02 : Instruments embarques
+-- Affiche les instruments actuellement presents sur chaque satellite,
+-- avec leur reference, leur type, leur modele et leur etat.
+-- Les instruments deja retires ne sont pas pris en compte.
+
+SELECT
+    s.id_satellite,          -- identifiant du satellite
+    s.nom_satellite,         -- nom du satellite
+    i.ref_instrument,        -- reference de l'instrument
+    i.type_instrument,       -- type de l'instrument
+    i.modele,                -- modele de l'instrument
+    e.etat_fonctionnement    -- etat actuel de l'instrument
+FROM SATELLITE s
+JOIN EMBARQUEMENT e          -- relie le satellite aux instruments embarques
+    ON e.id_satellite = s.id_satellite
+JOIN INSTRUMENT i            -- recupere les informations de l'instrument
+    ON i.ref_instrument = e.ref_instrument
+WHERE e.date_retrait IS NULL -- NULL signifie que l'instrument n'a pas ete retire
+ORDER BY
+    s.id_satellite,
+    i.ref_instrument;        -- classement par satellite puis par instrument
+
+-- =================================================================================================================================
+
+
+-- =====================================================================
+
+
+-- R03 : Historique des communications
+-- Liste les fenetres de communication REALISEES avec la date de debut,
+-- la duree, le satellite, la station et le statut.
+-- Tri : de la plus recente a la plus ancienne.
+
+SELECT
+    f.datetime_debut,        -- date et heure de debut de la fenetre
+    f.duree,                 -- duree en secondes
+    s.nom_satellite,         -- nom du satellite (table SATELLITE)
+    st.nom_station,          -- nom de la station (table STATION_SOL)
+    f.statut                 -- statut de la fenetre (ici toujours 'Realisee')
+FROM FENETRE_COM f           -- &quot;f&quot; = surnom de FENETRE_COM
+JOIN SATELLITE s             -- on relie le satellite concerne
+  ON s.id_satellite = f.id_satellite
+JOIN STATION_SOL st          -- on relie la station concernee
+  ON st.code_station = f.code_station
+WHERE f.statut = 'Realisee'  -- on garde uniquement les fenetres realisees
+ORDER BY f.datetime_debut DESC;  -- DESC = du plus recent au plus ancien
+
+
+
+-- =====================================================================
+
+-- R04 : Satellites par mission
+-- Pour la mission &quot;Arctic&quot; (MSN-ARC-2023 / ArcticIce Monitor),
+-- affiche les satellites participants avec leur role.
+
+SELECT
+    m.nom_mission,           -- nom de la mission (table MISSION)
+    s.id_satellite,          -- identifiant du satellite
+    s.nom_satellite,         -- nom du satellite
+    p.role_satellite         -- role du satellite dans cette mission (table PARTICIPATION)
+FROM PARTICIPATION p         -- table d'association : lie satellites et missions
+JOIN SATELLITE s             -- on recupere les infos du satellite
+  ON s.id_satellite = p.id_satellite
+JOIN MISSION m               -- on recupere les infos de la mission
+  ON m.id_mission = p.id_mission
+WHERE m.nom_mission LIKE '%Arctic%'  -- garde les missions dont le nom contient &quot;Arctic&quot;
+ORDER BY s.id_satellite;
+
+
+-- =====================================================================
+
+
+-- R05 : Stations disponibles
+-- Liste les stations au sol actuellement actives avec leur nom,
+-- leur position (latitude/longitude), leur bande de frequence
+-- et leur debit maximum. Tri : debit decroissant.
+
+SELECT
+    nom_station,         -- nom de la station
+    latitude,            -- position nord/sud
+    longitude,           -- position est/ouest
+    bande_frequence,     -- bande radio utilisee (S-Band, X-Band...)
+    debit_max            -- debit maximum
+FROM STATION_SOL
+WHERE statut = 'Active'  -- on exclut 'Maintenance' et 'Inactive'
+ORDER BY debit_max DESC; -- DESC = du plus grand debit au plus petit
+
+
+
+-- =================================================================================================================================
+
+-- =================================================================================================================================
+
+/* ===================================================== */
+/* PARTIE 2 - REQUETES INTERMEDIAIRES (AGREGATS)         */
+/* ===================================================== */
+
+-- R06 : Repartition de la flotte par orbite
+-- Pour chaque orbite : type, altitude, nombre total de satellites
+-- et nombre de satellites operationnels parmi eux.
+-- Seules les orbites avec au moins un satellite apparaissent.
+
+SELECT
+    o.type_orbite,                 -- type d'orbite (SSO, LEO...)
+    o.altitude,                    -- altitude en km
+    COUNT(*) AS nb_satellites,     -- nombre de satellites par orbite
+    SUM(CASE WHEN s.statut = 'Operationnel'
+             THEN 1 ELSE 0 END) AS nb_operationnels  -- compte seulement les operationnels
+FROM ORBITE o
+JOIN SATELLITE s                   -- le JOIN elimine deja les orbites sans satellite
+  ON s.id_orbite = o.id_orbite
+GROUP BY o.id_orbite, o.type_orbite, o.altitude  -- un resultat par orbite
+ORDER BY o.id_orbite;
+
+-- =================================================================================================================================
+
+-- R07 : Bilan des instruments par satellite
+-- Pour chaque satellite : nombre d'instruments embarques, nombre d'instruments
+-- en etat nominal, et consommation electrique totale (en watts).
+-- Tri : nombre d'instruments decroissant.
+
+
+-- =================================================================================================================================
+
+-- =================================================================================================================================
+
+-- R07 : Bilan des instruments par satellite
+-- Pour chaque satellite : nombre d'instruments encore embarques,
+-- nombre d'instruments en etat nominal et consommation totale en watts.
+-- Les instruments deja retires sont exclus du calcul.
+-- Tri par nombre d'instruments decroissant.
+
+SELECT
+    s.id_satellite,                     -- identifiant du satellite
+    s.nom_satellite,                    -- nom du satellite
+    COUNT(e.ref_instrument) AS nb_instruments, -- compte uniquement les instruments embarques
+    SUM(CASE
+        WHEN e.etat_fonctionnement = 'Nominal'
+        THEN 1 ELSE 0
+    END) AS nb_nominaux,                -- compte uniquement les instruments nominaux
+    ROUND(COALESCE(SUM(i.consommation), 0), 2)
+        AS conso_totale_w               -- consommation totale, 0 si aucun instrument
+FROM SATELLITE s
+LEFT JOIN EMBARQUEMENT e                -- conserve tous les satellites
+    ON e.id_satellite = s.id_satellite
+    AND e.date_retrait IS NULL          -- exclut les instruments deja retires
+LEFT JOIN INSTRUMENT i                  -- recupere la consommation des instruments
+    ON i.ref_instrument = e.ref_instrument
+GROUP BY
+    s.id_satellite,
+    s.nom_satellite                     -- un resultat par satellite
+ORDER BY
+    nb_instruments DESC,                -- plus grand nombre d'instruments d'abord
+    s.id_satellite;                     -- tri par identifiant en cas d'egalite
+
+-- =================================================================================================================================
+
+-- =================================================================================================================================
+
+
+
+-- =================================================================================================================================
+
+-- R08 : Volume de donnees par station
+-- Pour chaque station ayant au moins une fenetre REALISEE :
+-- nombre de fenetres, volume total (Mo) et volume moyen par fenetre.
+-- Les fenetres planifiees ou echouees sont exclues.
+
+SELECT
+    st.code_station,                 -- code de la station
+    st.nom_station,                  -- nom de la station
+    COUNT(*) AS nb_fenetres,         -- nombre de fenetres realisees
+    SUM(COALESCE(f.volume_donnees, 0)) AS volume_total_mo,      -- COALESCE remplace un NULL par 0
+    ROUND(AVG(f.volume_donnees), 1) AS volume_moyen_mo          -- AVG ignore deja les NULL
+FROM STATION_SOL st
+JOIN FENETRE_COM f                   -- le JOIN elimine les stations sans fenetre
+  ON f.code_station = st.code_station
+WHERE f.statut = 'Realisee'          -- on garde uniquement les fenetres realisees
+GROUP BY st.code_station, st.nom_station   -- un resultat par station
+ORDER BY volume_total_mo DESC;       -- plus gros volume en premier
+
+
+-- =================================================================================================================================
+
+-- R09 : Satellites multi-missions
+-- Identifie les satellites qui participent (ou ont participe) a plus d'une mission.
+-- Affiche id, nom, statut et nombre de missions. Tri : nombre de missions decroissant.
+
+SELECT
+    s.id_satellite,                  -- identifiant du satellite
+    s.nom_satellite,                 -- nom du satellite
+    s.statut,                        -- statut du satellite
+    COUNT(*) AS nb_missions          -- nombre de missions du satellite
+FROM SATELLITE s
+JOIN PARTICIPATION p                 -- une ligne par couple (satellite, mission)
+  ON p.id_satellite = s.id_satellite
+GROUP BY s.id_satellite, s.nom_satellite, s.statut   -- un resultat par satellite
+HAVING COUNT(*) &gt; 1                  -- on garde seulement ceux qui ont plus d'une mission
+ORDER BY nb_missions DESC, s.id_satellite;
+
+
+-- =================================================================================================================================
+
+-- R10 : Duree moyenne des passages
+-- Pour chaque type d'orbite : duree moyenne, maximale et minimale (en secondes)
+-- des fenetres REALISEES. Seuls les types d'orbite avec au moins 3 fenetres
+-- realisees sont affiches.
+
+SELECT
+    o.type_orbite,                       -- type d'orbite (SSO, LEO...)
+    COUNT(*) AS nb_fenetres,             -- nombre de fenetres realisees (utile pour verifier le HAVING)
+    ROUND(AVG(f.duree), 1) AS duree_moyenne_s,   -- duree moyenne en secondes
+    MAX(f.duree) AS duree_max_s,         -- plus longue fenetre
+    MIN(f.duree) AS duree_min_s          -- plus courte fenetre
+FROM ORBITE o
+JOIN SATELLITE s                         -- on relie chaque orbite a ses satellites
+  ON s.id_orbite = o.id_orbite
+JOIN FENETRE_COM f                       -- puis chaque satellite a ses fenetres
+  ON f.id_satellite = s.id_satellite
+WHERE f.statut = 'Realisee'              -- on garde seulement les fenetres realisees
+GROUP BY o.type_orbite                   -- un resultat par type d'orbite
+HAVING COUNT(*) &gt;= 3                     -- on garde les types avec au moins 3 fenetres
+ORDER BY o.type_orbite;
+
+
+-- =================================================================================================================================
+-- =================================================================================================================================
+
+
+/* ===================================================== */
+/* PARTIE 3 - REQUETES AVANCEES (SOUS-REQUETES)          */
+/* ===================================================== */
+
+-- R11 : Satellites sans mission
+-- Identifie les satellites qui ne participent a aucune mission,
+-- quelle que soit la date ou le statut de la mission.
+-- Affiche id, nom et statut. Deux solutions demandees.
+
+-- Solution 1 : avec NOT IN
+SELECT
+    s.id_satellite,      -- identifiant du satellite
+    s.nom_satellite,     -- nom du satellite
+    s.statut             -- statut du satellite
+FROM SATELLITE s
+WHERE s.id_satellite NOT IN (
+    SELECT p.id_satellite     -- liste de tous les satellites qui ont une mission
+    FROM PARTICIPATION p
+)
+ORDER BY s.id_satellite;
+
+-- Solution 2 : avec NOT EXISTS
+SELECT
+    s.id_satellite,
+    s.nom_satellite,
+    s.statut
+FROM SATELLITE s
+WHERE NOT EXISTS (
+    SELECT 1                  -- le &quot;1&quot; n'a pas d'importance : on teste juste l'existence d'une ligne
+    FROM PARTICIPATION p
+    WHERE p.id_satellite = s.id_satellite   -- lien avec le satellite de la requete externe
+)
+ORDER BY s.id_satellite;
+
+
+-- =================================================================================================================================
+
+-- R12 : Instruments necessitant une attention
+-- Liste les instruments dont l'etat n'est pas Nominal, avec le satellite
+-- qui les embarque, la reference, le type, l'etat et le statut du satellite.
+-- Une colonne calculee signale les situations critiques :
+-- instrument Hors service sur un satellite Operationnel.
+
+SELECT
+    s.nom_satellite,            -- nom du satellite qui embarque l'instrument
+    i.ref_instrument,           -- reference de l'instrument
+    i.type_instrument,          -- type de l'instrument
+    e.etat_fonctionnement,      -- etat constate (Degrade ou Hors service)
+    s.statut AS statut_satellite,   -- statut operationnel du satellite
+    e.date_retrait,             -- NULL = encore embarque, sinon deja retire
+    CASE
+        WHEN e.etat_fonctionnement = 'Hors service'
+         AND s.statut = 'Operationnel' THEN 'CRITIQUE'   -- le cas grave
+        ELSE 'A surveiller'                              -- tous les autres cas
+    END AS niveau_alerte        -- colonne calculee
+FROM SATELLITE s
+JOIN EMBARQUEMENT e             -- contient l'etat de fonctionnement
+  ON e.id_satellite = s.id_satellite
+JOIN INSTRUMENT i               -- contient la reference et le type
+  ON i.ref_instrument = e.ref_instrument
+WHERE e.etat_fonctionnement &lt;&gt; 'Nominal'   -- &lt;&gt; veut dire &quot;different de&quot;
+ORDER BY
+    CASE WHEN niveau_alerte = 'CRITIQUE' THEN 0 ELSE 1 END,
+    s.nom_satellite;
+
+-- R13 : Stations sans communication
+-- Identifie les stations au sol qui n'ont AUCUNE fenetre de communication
+-- realisee. Affiche code, nom, statut et bande de frequence.
+--
+-- Pourquoi une station peut etre dans cette situation (RG-G03) :
+-- une station en maintenance ne peut plus recevoir de nouvelle fenetre
+-- (notre trigger trg_fenetre_g03_i la refuse). Elle ne peut donc pas
+-- accumuler de fenetres realisees. Une station inactive, ou toute neuve
+-- et pas encore utilisee, peut aussi etre dans ce cas.
+
+SELECT
+    st.code_station,         -- code de la station
+    st.nom_station,          -- nom de la station
+    st.statut,               -- statut (Active, Maintenance, Inactive)
+    st.bande_frequence       -- bande radio (S-Band, X-Band...)
+FROM STATION_SOL st
+LEFT JOIN FENETRE_COM f              -- LEFT JOIN garde TOUTES les stations, meme sans fenetre
+  ON f.code_station = st.code_station
+ AND f.statut = 'Realisee'           -- le filtre est dans le ON (pas dans le WHERE)
+WHERE f.id_fenetre IS NULL           -- aucune fenetre realisee trouvee pour cette station
+ORDER BY st.code_station;
+
+-- Variante possible avec no exist :
+
+-SELECT st.code_station, st.nom_station, st.statut, st.bande_frequence
+-FROM STATION_SOL st
+-WHERE NOT EXISTS (
+  -  SELECT 1
+    -FROM FENETRE_COM f
+    -WHERE f.code_station = st.code_station   -- lien avec la station externe
+      -AND f.statut = 'Realisee'
+-ORDER BY st.code_station;
+
+-- =================================================================================================================================
+
+
+-- R14 : Satellites les plus communicants
+-- Pour chaque satellite OPERATIONNEL : nombre de fenetres REALISEES et nombre
+-- de stations differentes contactees. On garde seulement ceux qui ont
+-- communique avec au moins 2 stations differentes.
+-- Tri : nombre de fenetres decroissant.
+
+SELECT
+    s.id_satellite,                              -- identifiant du satellite
+    s.nom_satellite,                             -- nom du satellite
+    COUNT(*) AS nb_fenetres,                     -- nombre de fenetres realisees
+    COUNT(DISTINCT f.code_station) AS nb_stations  -- stations differentes (DISTINCT evite les doublons)
+FROM SATELLITE s
+JOIN FENETRE_COM f                               -- une ligne par fenetre du satellite
+  ON f.id_satellite = s.id_satellite
+WHERE s.statut = 'Operationnel'                  -- filtre sur le statut du satellite
+  AND f.statut = 'Realisee'                      -- ET sur le statut de la fenetre
+GROUP BY s.id_satellite, s.nom_satellite         -- un resultat par satellite
+HAVING COUNT(DISTINCT f.code_station) &gt;= 2       -- au moins 2 stations differentes
+ORDER BY nb_fenetres DESC, s.id_satellite;
+
+-- =================================================================================================================================
+
+
+-- R15 : Analyse croisee missions / orbites
+-- Pour chaque mission ACTIVE : identifiant, nom, nombre de satellites
+-- participants et liste des types d'orbites representes (sans doublon).
+
+SELECT
+    m.id_mission,                              -- identifiant de la mission
+    m.nom_mission,                             -- nom de la mission
+    COUNT(*) AS nb_satellites,                 -- nombre de satellites participants
+    GROUP_CONCAT(DISTINCT o.type_orbite) AS types_orbites  -- types d'orbite dans une seule cellule, sans doublon
+FROM MISSION m
+JOIN PARTICIPATION p                           -- lien mission &lt;-&gt; satellite
+  ON p.id_mission = m.id_mission
+JOIN SATELLITE s                               -- on recupere le satellite
+  ON s.id_satellite = p.id_satellite
+JOIN ORBITE o                                  -- on recupere l'orbite du satellite
+  ON o.id_orbite = s.id_orbite
+WHERE m.statut_mission = 'Active'              -- uniquement les missions actives
+GROUP BY m.id_mission, m.nom_mission           -- un resultat par mission
+ORDER BY m.id_mission;
+
+-- =================================================================================================================================
+-- =================================================================================================================================
+-- =================================================================================================================================
+
+
+/* ===================================================== */
+/* PARTIE 4 - VUES METIER (CREATE VIEW)                  */
+/* ===================================================== */
+
+-- V01 : VUE_SATELLITES_OPERATIONNELS
+-- Vue des satellites actuellement operationnels : id, nom, format,
+-- date de lancement, type et altitude de l'orbite, capacite batterie.
+-- SQLite n'a pas CREATE OR REPLACE VIEW : on supprime puis on recree.
+
+DROP VIEW IF EXISTS VUE_SATELLITES_OPERATIONNELS;
+
+CREATE VIEW VUE_SATELLITES_OPERATIONNELS AS
+SELECT
+    s.id_satellite,          -- identifiant du satellite
+    s.nom_satellite,         -- nom du satellite
+    s.format_cubesat,        -- format (1U, 3U, 6U, 12U)
+    s.date_lancement,        -- date de lancement
+    o.type_orbite,           -- type d'orbite (SSO, LEO...)
+    o.altitude,              -- altitude en km
+    s.capacite_batterie      -- capacite de la batterie
+FROM SATELLITE s
+JOIN ORBITE o
+  ON o.id_orbite = s.id_orbite
+WHERE s.statut = 'Operationnel';   -- elimine desorbites, defaillants, en veille
+
+-- V01 (a) : satellites operationnels sur orbite SSO
+SELECT *
+FROM VUE_SATELLITES_OPERATIONNELS
+WHERE type_orbite = 'SSO'
+ORDER BY id_satellite;
+
+-- V01 (b) : age moyen de la flotte operationnelle, en jours depuis le lancement
+-- SQLite n'a pas DATEDIFF : on utilise julianday(), qui transforme une date en
+-- nombre de jours. La difference de deux julianday() donne un nombre de jours.
+SELECT
+    ROUND(AVG(julianday(date('now')) - julianday(date_lancement)), 1) AS age_moyen_jours
+FROM VUE_SATELLITES_OPERATIONNELS;
+
+
+-- =================================================================================================================================
+
+
+-- V02 : VUE_BILAN_COMMUNICATIONS
+-- Vue agregee par satellite : nombre de fenetres realisees, volume total (Mo),
+-- volume moyen par fenetre, date de la derniere communication et nombre de
+-- stations differentes contactees.
+
+DROP VIEW IF EXISTS VUE_BILAN_COMMUNICATIONS;
+
+CREATE VIEW VUE_BILAN_COMMUNICATIONS AS
+SELECT
+    s.id_satellite,                                  -- identifiant du satellite
+    s.nom_satellite,                                 -- nom du satellite
+    COUNT(*) AS nb_fenetres_realisees,               -- nombre de fenetres realisees
+    SUM(f.volume_donnees) AS volume_total_mo,        -- volume total telecharge
+    ROUND(AVG(f.volume_donnees), 1) AS volume_moyen_mo,  -- volume moyen par fenetre
+    MAX(f.datetime_debut) AS derniere_communication, -- la date la plus recente
+    COUNT(DISTINCT f.code_station) AS nb_stations    -- stations differentes contactees
+FROM SATELLITE s
+JOIN FENETRE_COM f                                   -- le JOIN garde seulement les satellites avec fenetres
+  ON f.id_satellite = s.id_satellite
+WHERE f.statut = 'Realisee'                          -- on ne compte que les fenetres realisees
+GROUP BY s.id_satellite, s.nom_satellite;            -- une ligne par satellite
+
+-- V02 (a) : satellite avec le volume total telecharge le plus eleve
+-- La sous-requete calcule le plus grand volume ; on garde le satellite qui l'a.
+SELECT id_satellite, nom_satellite, volume_total_mo
+FROM VUE_BILAN_COMMUNICATIONS
+WHERE volume_total_mo = (SELECT MAX(volume_total_mo) FROM VUE_BILAN_COMMUNICATIONS);
+
+-- V02 (b) : satellites operationnels absents de la vue
+
+SELECT id_satellite, nom_satellite, statut
+FROM SATELLITE
+WHERE statut = 'Operationnel'
+  AND id_satellite NOT IN (SELECT id_satellite FROM VUE_BILAN_COMMUNICATIONS)  -- NOT IN : &quot;n'est pas dans la liste&quot;
+ORDER BY id_satellite;
+
+-- =================================================================================================================================
+-- =================================================================================================================================
+
+
+-- V03 : VUE_TABLEAU_DE_BORD_MISSIONS
+-- Vue recapitulative des missions ACTIVES : id, nom, zone cible, date de debut,
+-- nombre de satellites participants et nombre d'operationnels parmi eux.
+
+DROP VIEW IF EXISTS VUE_TABLEAU_DE_BORD_MISSIONS;
+
+CREATE VIEW VUE_TABLEAU_DE_BORD_MISSIONS AS
+SELECT
+    m.id_mission,                    -- identifiant de la mission
+    m.nom_mission,                   -- nom de la mission
+    m.zone_geo_cible,                -- zone geographique cible
+    m.date_debut,                    -- date de debut
+    COUNT(*) AS nb_satellites,       -- nombre de satellites participants
+    SUM(CASE WHEN s.statut = 'Operationnel'
+             THEN 1 ELSE 0 END) AS nb_operationnels   -- comptage conditionnel (comme R06)
+FROM MISSION m
+JOIN PARTICIPATION p                 -- lien mission &lt;-&gt; satellite
+  ON p.id_mission = m.id_mission
+JOIN SATELLITE s                     -- pour connaitre le statut de chaque satellite
+  ON s.id_satellite = p.id_satellite
+WHERE m.statut_mission = 'Active'    -- uniquement les missions actives
+GROUP BY m.id_mission, m.nom_mission, m.zone_geo_cible, m.date_debut;  -- une ligne par mission
+
+-- V03 (a) : missions actives ayant au moins deux satellites participants
+SELECT *
+FROM VUE_TABLEAU_DE_BORD_MISSIONS
+WHERE nb_satellites &gt;= 2
+ORDER BY id_mission;
+
+-- V03 (b) : missions ou TOUS les satellites participants sont operationnels
+-- (le nombre d'operationnels est egal au nombre total de satellites)
+SELECT *
+FROM VUE_TABLEAU_DE_BORD_MISSIONS
+WHERE nb_operationnels = nb_satellites
+ORDER BY id_mission;
+
+
+-- =================================================================================================================================
+-- =================================================================================================================================
+
+
+-- V04 : VUE_ALERTES_INSTRUMENTS
+-- Vue des situations necessitant une attention : instruments en etat Degrade
+-- ou Hors service, avec le nom du satellite, son statut, la reference et le type
+-- de l'instrument, l'etat constate et une colonne de priorite.
+-- CRITIQUE si le satellite est operationnel, SURVEILLANCE sinon.
+
+DROP VIEW IF EXISTS VUE_ALERTES_INSTRUMENTS;
+
+CREATE VIEW VUE_ALERTES_INSTRUMENTS AS
+SELECT
+    s.id_satellite,                  -- identifiant du satellite
+    s.nom_satellite,                 -- nom du satellite
+    s.statut AS statut_satellite,    -- statut du satellite
+    i.ref_instrument,                -- reference de l'instrument
+    i.type_instrument,               -- type de l'instrument
+    e.etat_fonctionnement,           -- etat constate (Degrade ou Hors service)
+    CASE
+        WHEN s.statut = 'Operationnel' THEN 'CRITIQUE'   -- satellite en activite
+        ELSE 'SURVEILLANCE'                              -- tous les autres cas
+    END AS priorite                  -- colonne calculee
+FROM SATELLITE s
+JOIN EMBARQUEMENT e                  -- contient l'etat de fonctionnement
+  ON e.id_satellite = s.id_satellite
+JOIN INSTRUMENT i                    -- contient la reference et le type
+  ON i.ref_instrument = e.ref_instrument
+WHERE e.etat_fonctionnement IN ('Degrade', 'Hors service');  -- IN = &quot;l'une de ces valeurs&quot;
+
+-- V04 (a) : uniquement les alertes critiques
+SELECT *
+FROM VUE_ALERTES_INSTRUMENTS
+WHERE priorite = 'CRITIQUE'
+ORDER BY id_satellite, ref_instrument;
+
+-- V04 (b) : nombre d'alertes par type d'instrument
+SELECT
+    type_instrument,                 -- type d'instrument
+    COUNT(*) AS nb_alertes           -- nombre d'alertes pour ce type
+FROM VUE_ALERTES_INSTRUMENTS
+GROUP BY type_instrument
+ORDER BY nb_alertes DESC, type_instrument;
+
+
+
+-- =================================================================================================================================
+-- =================================================================================================================================
+</sql><current_tab id="1"/></tab_sql></sqlb_project>
